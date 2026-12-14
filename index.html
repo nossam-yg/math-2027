@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2027학년도 수학과 수업시수 블록 배정 및 협의록</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        /* 드래그 앤 드롭 스타일 */
+        .block-chip {
+            cursor: grab;
+            user-select: none;
+            transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.15s ease;
+        }
+        .block-chip:active {
+            cursor: grabbing;
+            transform: scale(0.97);
+        }
+        .block-chip.dragging {
+            opacity: 0.45;
+            transform: scale(0.95);
+        }
+        .drop-zone {
+            transition: all 0.15s ease;
+        }
+        .drop-zone.drag-over {
+            background-color: #eef2ff !important;
+            border-color: #4f46e5 !important;
+            box-shadow: inset 0 0 0 2px rgba(79, 70, 229, 0.25);
+        }
+        /* 협의록 테이블 스타일 */
+        .official-table th, .official-table td {
+            border: 1px solid #94a3b8;
+        }
+        .grade-border-right {
+            border-right: 2px solid #334155 !important;
+        }
+        /* 스크롤바 정돈 */
+        ::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        /* 인쇄 전용 스타일 */
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background: #ffffff !important;
+                margin: 0;
+                padding: 0;
+            }
+            .print-area {
+                box-shadow: none !important;
+                border: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                width: 100% !important;
+                max-width: none !important;
+            }
+            .official-table th, .official-table td {
+                border: 1px solid #000 !important;
+                font-size: 10.5px !important;
+                padding: 2px 1px !important;
+            }
+            .page-break {
+                page-break-before: always;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 상단 네비게이션 & 2개 메인 탭 -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-40 no-print">
+        <div class="max-w-[1680px] mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- 타이틀 -->
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 p-2 rounded-xl shadow">
+                    <i data-lucide="blocks" class="w-6 h-6 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight flex items-center gap-2">
+                        2027학년도 수학과 시수 블록 배정기
+                        <span class="hidden sm:inline-block text-[11px] font-semibold bg-indigo-500/30 text-indigo-200 px-2 py-0.5 rounded-full border border-indigo-400/30">
+                            1학기 95h(29반) · 2학기 86h(26반)
+                        </span>
+                    </h1>
+                    <p class="text-[11px] text-slate-400">상단 과목·반 블록을 드래그해 교사 1~6에 배정하고 최적안을 저장하세요</p>
+                </div>
+            </div>
+
+            <!-- 메인 2탭 전환 버튼 -->
+            <nav class="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
+                <button onclick="switchMainTab('calculator')" id="nav-tab-calculator"
+                    class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-2 bg-indigo-600 text-white shadow">
+                    <i data-lucide="grip" class="w-4 h-4"></i>
+                    <span>1. 시수 블록 배정 (계산기)</span>
+                </button>
+                <button onclick="switchMainTab('saved')" id="nav-tab-saved"
+                    class="px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-300 hover:text-white">
+                    <i data-lucide="folder-kanban" class="w-4 h-4"></i>
+                    <span>2. 저장된 시수배정 모아보기</span>
+                    <span id="saved-count-badge" class="bg-slate-700 text-indigo-300 text-[11px] px-1.5 py-0.2 rounded-full font-extrabold">1</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 토스트 알림 영역 -->
+    <div id="toast-area" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 no-print"></div>
+
+    <!-- ===================================================================== -->
+    <!-- 페이지 1: 시수 블록 배정 (계산기)                                         -->
+    <!-- ===================================================================== -->
+    <main id="view-calculator" class="flex-1 max-w-[1680px] w-full mx-auto px-4 py-4 flex flex-col gap-4">
+
+        <!-- 1-1. 상단 컨트롤 툴바 & 실시간 요약 상태바 -->
+        <section class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <!-- 왼쪽: 배정 현황 & 교양 엄격모드 토글 -->
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
+                    <span class="text-xs font-bold text-slate-600">배정 진행률:</span>
+                    <span class="text-xs font-extrabold text-indigo-700">1학기 <span id="stat-sem1-assigned">0</span>/95h (<span id="stat-sem1-cls">0</span>/29반)</span>
+                    <span class="text-slate-300">|</span>
+                    <span class="text-xs font-extrabold text-teal-700">2학기 <span id="stat-sem2-assigned">0</span>/86h (<span id="stat-sem2-cls">0</span>/26반)</span>
+                </div>
+
+                <label class="flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-amber-50/80 px-3 py-1.5 rounded-xl border border-amber-200 cursor-pointer select-none"
+                    title="체크 해제 시 교양 ≤ 수학, 체크 시 교양 < 수학(엄격) 조건을 적용합니다">
+                    <input type="checkbox" id="strict-liberal-toggle" onchange="renderCalculator()" class="w-3.5 h-3.5 text-amber-600 rounded">
+                    <span>교양 엄격 기준 (교양 &lt; 수학)</span>
+                </label>
+
+                <div id="calc-overall-badge" class="text-xs font-bold px-3 py-1.5 rounded-xl">
+                    <!-- JS 렌더링 -->
+                </div>
+            </div>
+
+            <!-- 오른쪽: 액션 버튼들 -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="applyRecommendedPreset()"
+                    class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition flex items-center gap-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> 조건 충족 추천안 채우기
+                </button>
+                <button onclick="resetAllBlocks()"
+                    class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition flex items-center gap-1.5">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> 전체 블록 초기화
+                </button>
+                <button onclick="openSaveModal()"
+                    class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1.5">
+                    <i data-lucide="bookmark-plus" class="w-4 h-4"></i> 현재 배정안 저장하기
+                </button>
+            </div>
+        </section>
+
+        <!-- 1-2. 상단 영역: 미배정 과목별·반별 시수 블록 팔레트 -->
+        <section id="unassigned-palette"
+            ondragover="handleDragOver(event)"
+            ondragleave="handleDragLeave(event)"
+            ondrop="handleDropToUnassigned(event)"
+            class="drop-zone bg-white rounded-2xl p-4 shadow-sm border-2 border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <span class="bg-slate-800 text-white text-[11px] font-extrabold px-2 py-0.5 rounded-md">블록 보관함</span>
+                    <h2 class="text-sm font-extrabold text-slate-800">미배정 과목·반별 시수 블록</h2>
+                    <span class="text-xs text-slate-500 hidden md:inline">· 블록을 아래 교사 칸으로 드래그하거나 클릭하여 바로 배정하세요 (교사 칸의 블록을 이곳으로 끌어다 놓으면 해제됩니다)</span>
+                </div>
+                <div class="flex items-center gap-2 text-[11px] font-bold">
+                    <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800">공통수학(4h)</span>
+                    <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">대수·미적분Ⅰ(3h)</span>
+                    <span class="px-2 py-0.5 rounded bg-cyan-100 text-cyan-800">기하·AI수학(3h)</span>
+                    <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800">확률과통계(3h)</span>
+                    <span class="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800">미적분Ⅱ·수과탐(3h)</span>
+                    <span class="px-2 py-0.5 rounded bg-orange-100 text-orange-800">인간과심리·교양(3h)</span>
+                </div>
+            </div>
+
+            <!-- 1학기 / 2학기 미배정 블록 2단 그리드 -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <!-- 1학기 팔레트 -->
+                <div class="bg-slate-50/90 rounded-xl p-3 border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-extrabold text-indigo-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-indigo-600"></span> 1학기 미배정 블록 (총 95시간 / 29반)
+                        </span>
+                        <span id="rem-sem1-badge" class="text-[11px] font-bold text-slate-500">남은 블록: 29개</span>
+                    </div>
+                    <div id="palette-sem1" class="space-y-2">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </div>
+
+                <!-- 2학기 팔레트 -->
+                <div class="bg-slate-50/90 rounded-xl p-3 border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-extrabold text-teal-800 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-teal-600"></span> 2학기 미배정 블록 (총 86시간 / 26반)
+                        </span>
+                        <span id="rem-sem2-badge" class="text-[11px] font-bold text-slate-500">남은 블록: 26개</span>
+                    </div>
+                    <div id="palette-sem2" class="space-y-2">
+                        <!-- JS 렌더링 -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 1-3. 하단 영역: 교사 1 ~ 교사 6 배정 보드 -->
+        <section>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <h2 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="users" class="w-4 h-4 text-indigo-600"></i>
+                    교사별 수업시수 배정 보드 (수학1 ~ 수학6)
+                </h2>
+                <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-3">
+                    <span><strong class="text-slate-700">필수 조건:</strong> 2학년 ≤ 14h · 확률과통계 ≤ 8h(최대2반) · 2학기 교양 ≤ 수학</span>
+                    <span><strong class="text-slate-700">목표 기준선:</strong> 평균 15h (빨간 점선)</span>
+                </div>
+            </div>
+
+            <div id="teachers-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6 gap-3.5">
+                <!-- JS 렌더링 -->
+            </div>
+        </section>
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- 페이지 2: 저장된 시수배정 모아보기 (협의록 뷰)                              -->
+    <!-- ===================================================================== -->
+    <main id="view-saved" class="flex-1 max-w-[1680px] w-full mx-auto px-4 py-5 hidden flex-col gap-5">
+
+        <!-- 상단 헤더 & JSON 백업/복원 -->
+        <section class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div>
+                <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                    <i data-lucide="folder-check" class="w-5 h-5 text-indigo-600"></i>
+                    저장된 시수배정 안 목록 및 비교
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">저장된 배정안은 브라우저에 자동 보관되며, 카드를 클릭하면 하단에 2027학년도 협의록 양식으로 펼쳐집니다.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <button onclick="exportSavedJSON()"
+                    class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition flex items-center gap-1.5">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> 전체 저장안 JSON 내보내기
+                </button>
+                <label class="px-3 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> JSON 파일 불러오기
+                    <input type="file" accept=".json" onchange="importSavedJSON(event)" class="hidden">
+                </label>
+            </div>
+        </section>
+
+        <!-- 저장된 배정안 카드 리스트 -->
+        <section id="saved-cards-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 no-print">
+            <!-- JS 렌더링 -->
+        </section>
+
+        <!-- 선택된 배정안 상세 협의록 표 영역 -->
+        <section id="saved-detail-container" class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 print-area">
+            <!-- JS 렌더링 -->
+        </section>
+    </main>
+
+    <!-- [모달 1] 현재 배정안 저장 모달 -->
+    <div id="save-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+            <div class="bg-emerald-700 text-white px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-bold text-sm flex items-center gap-2">
+                    <i data-lucide="bookmark-plus" class="w-4 h-4"></i> 현재 시수 배정안 저장하기
+                </h3>
+                <button onclick="closeModal('save-modal')" class="text-emerald-100 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">배정안 이름</label>
+                    <input type="text" id="save-plan-title" placeholder="예: 1안 - 15시간 균등 배정안"
+                        class="w-full text-sm border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-semibold">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">메모 (선택사항)</label>
+                    <textarea id="save-plan-memo" rows="2" placeholder="예: 3학년 교양 비율 준수, 학년 연계 100% 달성안"
+                        class="w-full text-xs border border-slate-300 rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                </div>
+                <div id="save-modal-summary" class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                    <!-- JS 채움 -->
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button onclick="closeModal('save-modal')" class="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100">취소</button>
+                    <button onclick="confirmSavePlan()" class="px-5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-500 text-white shadow">저장 완료</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- [모달 2] 블록 클릭 빠른 교사 배정 모달 (모바일/터치 및 빠른 클릭용) -->
+    <div id="quick-assign-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200">
+            <div class="bg-slate-800 text-white px-4 py-3 flex items-center justify-between">
+                <h3 class="font-bold text-sm" id="quick-assign-title">블록 배정 교사 선택</h3>
+                <button onclick="closeModal('quick-assign-modal')" class="text-slate-400 hover:text-white">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="p-4 space-y-2" id="quick-assign-buttons">
+                <!-- JS 렌더링 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. 2027학년도 확정 과목/반 블록 마스터 데이터 생성 (총 55개 블록)
+        // =========================================================================
+        const SUBJECT_STYLES = {
+            '공통수학1': { bg: 'bg-blue-100', border: 'border-blue-300', text: 'text-blue-900', badge: 'bg-blue-600 text-white' },
+            '공통수학2': { bg: 'bg-blue-100', border: 'border-blue-300', text: 'text-blue-900', badge: 'bg-blue-600 text-white' },
+            '대수': { bg: 'bg-emerald-100', border: 'border-emerald-300', text: 'text-emerald-900', badge: 'bg-emerald-600 text-white' },
+            '미적분Ⅰ': { bg: 'bg-emerald-100', border: 'border-emerald-300', text: 'text-emerald-900', badge: 'bg-emerald-600 text-white' },
+            '기하': { bg: 'bg-cyan-100', border: 'border-cyan-300', text: 'text-cyan-900', badge: 'bg-cyan-600 text-white' },
+            '인공지능 수학': { bg: 'bg-cyan-100', border: 'border-cyan-300', text: 'text-cyan-900', badge: 'bg-cyan-600 text-white' },
+            '확률과 통계': { bg: 'bg-purple-100', border: 'border-purple-300', text: 'text-purple-900', badge: 'bg-purple-600 text-white' },
+            '미적분Ⅱ': { bg: 'bg-indigo-100', border: 'border-indigo-300', text: 'text-indigo-900', badge: 'bg-indigo-600 text-white' },
+            '수학과제 탐구': { bg: 'bg-indigo-100', border: 'border-indigo-300', text: 'text-indigo-900', badge: 'bg-indigo-600 text-white' },
+            '인간과 심리(교양)': { bg: 'bg-orange-100', border: 'border-orange-300', text: 'text-orange-900', badge: 'bg-orange-600 text-white' }
+        };
+
+        function createInitialBlocks() {
+            const specs = [
+                // 1학기 (95시간, 29반)
+                { sem: 'sem1', grade: 1, subject: '공통수학1', hours: 4, count: 8, isLiberal: false },
+                { sem: 'sem1', grade: 2, subject: '대수', hours: 3, count: 8, isLiberal: false },
+                { sem: 'sem1', grade: 2, subject: '기하', hours: 3, count: 2, isLiberal: false },
+                { sem: 'sem1', grade: 3, subject: '확률과 통계', hours: 3, count: 8, isLiberal: false },
+                { sem: 'sem1', grade: 3, subject: '미적분Ⅱ', hours: 3, count: 3, isLiberal: false },
+                // 2학기 (86시간, 26반)
+                { sem: 'sem2', grade: 1, subject: '공통수학2', hours: 4, count: 8, isLiberal: false },
+                { sem: 'sem2', grade: 2, subject: '미적분Ⅰ', hours: 3, count: 8, isLiberal: false },
+                { sem: 'sem2', grade: 2, subject: '인공지능 수학', hours: 3, count: 1, isLiberal: false },
+                { sem: 'sem2', grade: 3, subject: '수학과제 탐구', hours: 3, count: 5, isLiberal: false },
+                { sem: 'sem2', grade: 3, subject: '인간과 심리(교양)', hours: 3, count: 4, isLiberal: true }
+            ];
+
+            const blocks = [];
+            specs.forEach(sp => {
+                for (let c = 1; c <= sp.count; c++) {
+                    blocks.push({
+                        id: `${sp.sem}_${sp.subject}_${c}`,
+                        sem: sp.sem,
+                        grade: sp.grade,
+                        classNum: c,
+                        subject: sp.subject,
+                        hours: sp.hours,
+                        isLiberal: sp.isLiberal,
+                        teacherId: null // null이면 상단 미배정 보관함
+                    });
+                }
+            });
+            return blocks;
+        }
+
+        // 조건 완벽 충족 추천안 매핑 반환
+        function getRecommendedAssignmentMap() {
+            // 1학기: 수학1(16), 수학2(16), 수학3(18), 수학4(18), 수학5(15), 수학6(12) = 95h
+            // 2학기: 수학1(16), 수학2(16), 수학3(15), 수학4(15), 수학5(12), 수학6(12) = 86h
+            return {
+                // 1학기
+                'sem1_공통수학1_1': 't1', 'sem1_공통수학1_2': 't1', 'sem1_공통수학1_3': 't1', 'sem1_공통수학1_4': 't1',
+                'sem1_공통수학1_5': 't2', 'sem1_공통수학1_6': 't2', 'sem1_공통수학1_7': 't2', 'sem1_공통수학1_8': 't2',
+                'sem1_대수_1': 't3', 'sem1_대수_2': 't3', 'sem1_대수_3': 't3', 'sem1_대수_4': 't3',
+                'sem1_대수_5': 't4', 'sem1_대수_6': 't4', 'sem1_대수_7': 't4', 'sem1_대수_8': 't4',
+                'sem1_기하_1': 't5', 'sem1_기하_2': 't5',
+                'sem1_확률과 통계_1': 't3', 'sem1_확률과 통계_7': 't3',
+                'sem1_확률과 통계_2': 't4', 'sem1_확률과 통계_8': 't4',
+                'sem1_확률과 통계_3': 't5', 'sem1_확률과 통계_4': 't5',
+                'sem1_확률과 통계_5': 't6', 'sem1_확률과 통계_6': 't6',
+                'sem1_미적분Ⅱ_1': 't5', 'sem1_미적분Ⅱ_2': 't6', 'sem1_미적분Ⅱ_3': 't6',
+                // 2학기
+                'sem2_공통수학2_1': 't1', 'sem2_공통수학2_2': 't1', 'sem2_공통수학2_3': 't1', 'sem2_공통수학2_4': 't1',
+                'sem2_공통수학2_5': 't2', 'sem2_공통수학2_6': 't2', 'sem2_공통수학2_7': 't2', 'sem2_공통수학2_8': 't2',
+                'sem2_미적분Ⅰ_1': 't3', 'sem2_미적분Ⅰ_2': 't3', 'sem2_미적분Ⅰ_3': 't3', 'sem2_미적분Ⅰ_4': 't3',
+                'sem2_미적분Ⅰ_5': 't4', 'sem2_미적분Ⅰ_6': 't4', 'sem2_미적분Ⅰ_7': 't4', 'sem2_미적분Ⅰ_8': 't4',
+                'sem2_인공지능 수학_1': 't6',
+                'sem2_수학과제 탐구_1': 't3', 'sem2_수학과제 탐구_2': 't4',
+                'sem2_수학과제 탐구_3': 't5', 'sem2_수학과제 탐구_4': 't5', 'sem2_수학과제 탐구_5': 't6',
+                'sem2_인간과 심리(교양)_1': 't5', 'sem2_인간과 심리(교양)_2': 't5',
+                'sem2_인간과 심리(교양)_3': 't6', 'sem2_인간과 심리(교양)_4': 't6'
+            };
+        }
+
+        // 전역 상태
+        const STORAGE_KEY = 'math_2027_saved_plans_v1';
+        let appState = {
+            activeTab: 'calculator', // 'calculator' | 'saved'
+            teachers: [
+                { id: 't1', name: '수학1' },
+                { id: 't2', name: '수학2' },
+                { id: 't3', name: '수학3' },
+                { id: 't4', name: '수학4' },
+                { id: 't5', name: '수학5' },
+                { id: 't6', name: '수학6' }
+            ],
+            blocks: createInitialBlocks(),
+            draggedBlockId: null,
+            savedPlans: [],
+            selectedSavedPlanId: null
+        };
+
+        // 초기 샘플 저장안 로드
+        function initSavedPlans() {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                try {
+                    appState.savedPlans = JSON.parse(raw);
+                } catch (e) {
+                    appState.savedPlans = [];
+                }
+            }
+            if (appState.savedPlans.length === 0) {
+                const sampleBlocks = createInitialBlocks();
+                const map = getRecommendedAssignmentMap();
+                sampleBlocks.forEach(b => { b.teacherId = map[b.id] || null; });
+                appState.savedPlans = [{
+                    id: 'sample_plan_1',
+                    title: '기본 추천안 (모든 조건 충족 · 학년 연계 100%)',
+                    memo: '1학기 95h, 2학기 86h 전 학급 배정 완료. 2학년(≤14h), 확통(≤8h), 교양(≤전공) 모두 만족합니다.',
+                    createdAt: '2026-12-14 20:30',
+                    teachers: JSON.parse(JSON.stringify(appState.teachers)),
+                    blocks: sampleBlocks
+                }];
+                persistSavedPlans();
+            }
+            appState.selectedSavedPlanId = appState.savedPlans[0]?.id || null;
+        }
+
+        function persistSavedPlans() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.savedPlans));
+            document.getElementById('saved-count-badge').textContent = appState.savedPlans.length;
+        }
+
+        // =========================================================================
+        // 2. 교사별 시수 및 제약조건 실시간 검증 엔진
+        // =========================================================================
+        function evaluateTeacher(teacherId, blocksList, strictLiberal = false) {
+            const myBlocks = blocksList.filter(b => b.teacherId === teacherId);
+            const s1Blocks = myBlocks.filter(b => b.sem === 'sem1');
+            const s2Blocks = myBlocks.filter(b => b.sem === 'sem2');
+
+            const sumHours = arr => arr.reduce((acc, b) => acc + b.hours, 0);
+
+            const s1Total = sumHours(s1Blocks);
+            const s2Total = sumHours(s2Blocks);
+            const yearTotal = s1Total + s2Total;
+
+            // 2학년 시수 (1학기: 대수+기하, 2학기: 미적분Ⅰ+AI수학)
+            const s1Grade2 = sumHours(s1Blocks.filter(b => b.grade === 2));
+            const s2Grade2 = sumHours(s2Blocks.filter(b => b.grade === 2));
+
+            // 1학기 확률과 통계 시수
+            const s1Stat = sumHours(s1Blocks.filter(b => b.subject === '확률과 통계'));
+
+            // 2학기 전공(수학) vs 교양(인간과 심리)
+            const s2Liberal = sumHours(s2Blocks.filter(b => b.isLiberal));
+            const s2Major = sumHours(s2Blocks.filter(b => !b.isLiberal));
+
+            // 선호 조건 1: 담당 과목 수
+            const s1Subjects = new Set(s1Blocks.map(b => b.subject));
+            const s2Subjects = new Set(s2Blocks.map(b => b.subject));
+            const totalUniqueSubjects = new Set(myBlocks.map(b => b.subject)).size;
+
+            // 선호 조건 2: 학년 연계 유지 (1학기와 2학기에 공통으로 담당하는 학년이 있는지)
+            const s1Grades = new Set(s1Blocks.map(b => b.grade));
+            const s2Grades = new Set(s2Blocks.map(b => b.grade));
+            const commonGrades = [...s1Grades].filter(g => s2Grades.has(g)).sort();
+            const hasContinuity = (s1Blocks.length > 0 && s2Blocks.length > 0) ? commonGrades.length > 0 : null;
+
+            // 제약조건 위반 판정
+            const violations = [];
+            if (s1Grade2 > 14) violations.push(`1학기 2학년 ${s1Grade2}h (최대 14h 초과)`);
+            if (s2Grade2 > 14) violations.push(`2학기 2학년 ${s2Grade2}h (최대 14h 초과)`);
+            if (s1Stat > 8) violations.push(`확률과통계 ${s1Stat}h (최대 8h 초과)`);
+            if (s2Liberal > 0) {
+                if (strictLiberal && s2Liberal >= s2Major) {
+                    violations.push(`교양(${s2Liberal}h) ≥ 수학(${s2Major}h)`);
+                } else if (!strictLiberal && s2Liberal > s2Major) {
+                    violations.push(`교양(${s2Liberal}h) > 수학(${s2Major}h)`);
+                }
+            }
+
+            return {
+                s1Blocks, s2Blocks,
+                s1Total, s2Total, yearTotal,
+                s1Grade2, s2Grade2, s1Stat,
+                s2Liberal, s2Major,
+                s1SubjectCount: s1Subjects.size,
+                s2SubjectCount: s2Subjects.size,
+                totalUniqueSubjects,
+                commonGrades, hasContinuity,
+                violations
+            };
+        }
+
+        function evaluateFullPlan(teachers, blocksList, strictLiberal = false) {
+            let totalViolations = 0;
+            const teacherResults = teachers.map(t => {
+                const res = evaluateTeacher(t.id, blocksList, strictLiberal);
+                totalViolations += res.violations.length;
+                return { teacher: t, ...res };
+            });
+
+            const unassignedCount = blocksList.filter(b => !b.teacherId).length;
+            const s1AssignedHours = blocksList.filter(b => b.sem === 'sem1' && b.teacherId).reduce((a, b) => a + b.hours, 0);
+            const s2AssignedHours = blocksList.filter(b => b.sem === 'sem2' && b.teacherId).reduce((a, b) => a + b.hours, 0);
+            const s1AssignedClasses = blocksList.filter(b => b.sem === 'sem1' && b.teacherId).length;
+            const s2AssignedClasses = blocksList.filter(b => b.sem === 'sem2' && b.teacherId).length;
+
+            return {
+                teacherResults,
+                totalViolations,
+                unassignedCount,
+                s1AssignedHours,
+                s2AssignedHours,
+                s1AssignedClasses,
+                s2AssignedClasses
+            };
+        }
+
+        // =========================================================================
+        // 3. 드래그 앤 드롭 & 블록 배정 이벤트 핸들러
+        // =========================================================================
+        function handleDragStart(event, blockId) {
+            appState.draggedBlockId = blockId;
+            event.dataTransfer.setData('text/plain', blockId);
+            event.dataTransfer.effectAllowed = 'move';
+            setTimeout(() => {
+                const el = document.getElementById(`blk_${blockId}`);
+                if (el) el.classList.add('dragging');
+            }, 0);
+        }
+
+        function handleDragEnd(blockId) {
+            appState.draggedBlockId = null;
+            const el = document.getElementById(`blk_${blockId}`);
+            if (el) el.classList.remove('dragging');
+            document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+        }
+
+        function handleDragOver(event) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            event.currentTarget.classList.add('drag-over');
+        }
+
+        function handleDragLeave(event) {
+            event.currentTarget.classList.remove('drag-over');
+        }
+
+        function handleDropToTeacher(event, teacherId) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.classList.remove('drag-over');
+            const blockId = event.dataTransfer.getData('text/plain') || appState.draggedBlockId;
+            if (!blockId) return;
+
+            assignBlockToTeacher(blockId, teacherId);
+        }
+
+        function handleDropToUnassigned(event) {
+            event.preventDefault();
+            event.currentTarget.classList.remove('drag-over');
+            const blockId = event.dataTransfer.getData('text/plain') || appState.draggedBlockId;
+            if (!blockId) return;
+
+            assignBlockToTeacher(blockId, null);
+        }
+
+        function assignBlockToTeacher(blockId, teacherId) {
+            const blk = appState.blocks.find(b => b.id === blockId);
+            if (!blk) return;
+            blk.teacherId = teacherId;
+            renderCalculator();
+        }
+
+        // 블록 클릭 시 빠른 교사 배정 모달 열기
+        function openQuickAssignModal(blockId) {
+            const blk = appState.blocks.find(b => b.id === blockId);
+            if (!blk) return;
+
+            const semLabel = blk.sem === 'sem1' ? '1학기' : '2학기';
+            document.getElementById('quick-assign-title').textContent =
+                `[${semLabel}] ${blk.subject} (${blk.grade}-${blk.classNum}반 · ${blk.hours}h) 배정`;
+
+            const btnBox = document.getElementById('quick-assign-buttons');
+            btnBox.innerHTML = appState.teachers.map(t => {
+                const isCurrent = blk.teacherId === t.id;
+                const ev = evaluateTeacher(t.id, appState.blocks);
+                return `
+                    <button onclick="assignBlockToTeacher('${blk.id}', '${t.id}'); closeModal('quick-assign-modal');"
+                        class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs font-bold transition ${
+                            isCurrent
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-slate-50 hover:bg-indigo-50 text-slate-800 border-slate-200'
+                        }">
+                        <span>${t.name} ${isCurrent ? '(현재 배정됨)' : ''}</span>
+                        <span class="${isCurrent ? 'text-indigo-200' : 'text-slate-500'}">현재 1학 ${ev.s1Total}h / 2학 ${ev.s2Total}h</span>
+                    </button>
+                `;
+            }).join('');
+
+            if (blk.teacherId) {
+                btnBox.innerHTML += `
+                    <button onclick="assignBlockToTeacher('${blk.id}', null); closeModal('quick-assign-modal');"
+                        class="w-full mt-2 px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition">
+                        미배정 보관함으로 되돌리기
+                    </button>
+                `;
+            }
+
+            openModal('quick-assign-modal');
+        }
+
+        // =========================================================================
+        // 4. 페이지 1 (계산기) 렌더링
+        // =========================================================================
+        function renderBlockHTML(blk, inTeacherCard = false) {
+            const st = SUBJECT_STYLES[blk.subject] || { bg: 'bg-slate-100', border: 'border-slate-300', text: 'text-slate-800', badge: 'bg-slate-600 text-white' };
+            const shortName = blk.subject.replace('(교양)', '').trim();
+
+            return `
+                <div id="blk_${blk.id}"
+                    draggable="true"
+                    ondragstart="handleDragStart(event, '${blk.id}')"
+                    ondragend="handleDragEnd('${blk.id}')"
+                    onclick="event.stopPropagation(); openQuickAssignModal('${blk.id}')"
+                    title="드래그하여 교사에게 이동하거나 클릭하여 배정 변경"
+                    class="block-chip inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border ${st.bg} ${st.border} ${st.text} shadow-xs text-[11px] font-bold">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-extrabold ${st.badge}">${blk.grade}-${blk.classNum}</span>
+                    <span>${shortName}</span>
+                    <span class="opacity-75 font-semibold">${blk.hours}h</span>
+                    ${inTeacherCard ? `
+                        <button onclick="event.stopPropagation(); assignBlockToTeacher('${blk.id}', null)"
+                            title="배정 해제 (보관함으로)"
+                            class="ml-0.5 hover:bg-black/10 rounded p-0.5 text-slate-600 hover:text-rose-700">
+                            <i data-lucide="x" class="w-3 h-3"></i>
+                        </button>
+                    ` : ''}
+                </div>
+            `;
+        }
+
+        function renderCalculator() {
+            const strictLiberal = document.getElementById('strict-liberal-toggle').checked;
+            const summary = evaluateFullPlan(appState.teachers, appState.blocks, strictLiberal);
+
+            // 상단 진행률 업데이트
+            document.getElementById('stat-sem1-assigned').textContent = summary.s1AssignedHours;
+            document.getElementById('stat-sem1-cls').textContent = summary.s1AssignedClasses;
+            document.getElementById('stat-sem2-assigned').textContent = summary.s2AssignedHours;
+            document.getElementById('stat-sem2-cls').textContent = summary.s2AssignedClasses;
+
+            const overallBadge = document.getElementById('calc-overall-badge');
+            if (summary.totalViolations === 0 && summary.unassignedCount === 0) {
+                overallBadge.className = 'text-xs font-extrabold px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1.5';
+                overallBadge.innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600"></i> 전체 55개 반 배정 & 조건 100% 충족!`;
+            } else if (summary.totalViolations > 0) {
+                overallBadge.className = 'text-xs font-extrabold px-3 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-300 flex items-center gap-1.5';
+                overallBadge.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4 text-rose-600"></i> 조건 위반 ${summary.totalViolations}건 · 미배정 ${summary.unassignedCount}반`;
+            } else {
+                overallBadge.className = 'text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1.5';
+                overallBadge.innerHTML = `<i data-lucide="clock" class="w-4 h-4 text-amber-600"></i> 조건 정상 · 미배정 ${summary.unassignedCount}반 남음`;
+            }
+
+            // 상단 미배정 팔레트 렌더링 (과목별 그룹화)
+            const renderSemesterPalette = (semKey, containerId, badgeId) => {
+                const unassigned = appState.blocks.filter(b => b.sem === semKey && !b.teacherId);
+                document.getElementById(badgeId).textContent = `남은 블록: ${unassigned.length}개 (${unassigned.reduce((a, b) => a + b.hours, 0)}시간)`;
+
+                const container = document.getElementById(containerId);
+                if (unassigned.length === 0) {
+                    container.innerHTML = `
+                        <div class="py-4 text-center text-xs font-bold text-emerald-700 bg-emerald-50/70 rounded-lg border border-dashed border-emerald-300">
+                            모든 ${semKey === 'sem1' ? '1학기' : '2학기'} 반 배정이 완료되었습니다!
+                        </div>
+                    `;
+                    return;
+                }
+
+                // 과목별 묶음
+                const subjectsOrder = semKey === 'sem1'
+                    ? ['공통수학1', '대수', '기하', '확률과 통계', '미적분Ⅱ']
+                    : ['공통수학2', '미적분Ⅰ', '인공지능 수학', '수학과제 탐구', '인간과 심리(교양)'];
+
+                container.innerHTML = subjectsOrder.map(sub => {
+                    const list = unassigned.filter(b => b.subject === sub);
+                    if (list.length === 0) return '';
+                    return `
+                        <div class="flex flex-wrap items-center gap-1.5 bg-white p-2 rounded-lg border border-slate-200/80">
+                            <span class="text-[11px] font-extrabold text-slate-600 w-24 shrink-0">${sub.replace('(교양)', '')} (${list.length}반)</span>
+                            <div class="flex flex-wrap gap-1.5 flex-1">
+                                ${list.map(b => renderBlockHTML(b, false)).join('')}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            };
+
+            renderSemesterPalette('sem1', 'palette-sem1', 'rem-sem1-badge');
+            renderSemesterPalette('sem2', 'palette-sem2', 'rem-sem2-badge');
+
+            // 하단 교사 1~6 보드 렌더링
+            const grid = document.getElementById('teachers-grid');
+            grid.innerHTML = summary.teacherResults.map(res => {
+                const t = res.teacher;
+                const hasViol = res.violations.length > 0;
+                const maxScale = 24;
+                const s1Pct = Math.min(100, Math.round((res.s1Total / maxScale) * 100));
+                const s2Pct = Math.min(100, Math.round((res.s2Total / maxScale) * 100));
+                const targetPct = Math.round((15 / maxScale) * 100); // 15시간 기준선
+
+                return `
+                    <div ondragover="handleDragOver(event)"
+                        ondragleave="handleDragLeave(event)"
+                        ondrop="handleDropToTeacher(event, '${t.id}')"
+                        class="drop-zone bg-white rounded-2xl p-3.5 border-2 flex flex-col justify-between shadow-sm ${
+                            hasViol ? 'border-rose-400 ring-2 ring-rose-100' : 'border-slate-200 hover:border-indigo-300'
+                        }">
+                        <div>
+                            <!-- 교사 헤더 (이름 수정 가능 + 상태 배지) -->
+                            <div class="flex items-center justify-between gap-1 pb-2 mb-2 border-b border-slate-100">
+                                <div class="flex items-center gap-1.5">
+                                    <input type="text" value="${t.name}" onchange="updateTeacherName('${t.id}', this.value)"
+                                        class="font-extrabold text-sm text-slate-900 bg-slate-50 hover:bg-slate-100 focus:bg-white border border-transparent focus:border-indigo-500 rounded px-1.5 py-0.5 w-16 focus:outline-none">
+                                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600" title="담당 과목 수 (적을수록 좋음)">
+                                        ${res.s1SubjectCount}/${res.s2SubjectCount}과목
+                                    </span>
+                                </div>
+                                ${hasViol
+                                    ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">위반 ${res.violations.length}</span>`
+                                    : `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">정상</span>`
+                                }
+                            </div>
+
+                            <!-- 1학기 / 2학기 시수 게이지 (목표 15시간 빨간 점선) -->
+                            <div class="bg-slate-50 rounded-xl p-2.5 mb-2.5 border border-slate-200/70">
+                                <div class="flex items-baseline justify-between mb-1.5">
+                                    <span class="text-[11px] font-bold text-slate-500">1학기 / 2학기</span>
+                                    <div class="text-sm font-extrabold">
+                                        <span class="text-indigo-700">${res.s1Total}h</span>
+                                        <span class="text-slate-300 mx-0.5">/</span>
+                                        <span class="text-teal-700">${res.s2Total}h</span>
+                                        <span class="text-[10px] font-semibold text-slate-400 ml-1">(평균 ${(res.yearTotal / 2).toFixed(1)}h)</span>
+                                    </div>
+                                </div>
+                                <div class="space-y-1.5 relative">
+                                    <!-- 15시간 기준선 -->
+                                    <div class="absolute top-0 bottom-0 border-r-2 border-dashed border-rose-400 z-10 pointer-events-none"
+                                        style="left: calc(1.75rem + (100% - 1.75rem) * ${targetPct / 100});" title="목표 15시간 기준선"></div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[10px] font-bold text-indigo-600 w-7">1학기</span>
+                                        <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                            <div class="bg-indigo-600 h-full rounded-full transition-all duration-200" style="width: ${s1Pct}%"></div>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <span class="text-[10px] font-bold text-teal-600 w-7">2학기</span>
+                                        <div class="flex-1 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                            <div class="bg-teal-500 h-full rounded-full transition-all duration-200" style="width: ${s2Pct}%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 실시간 조건 체크 배지 4종 -->
+                            <div class="grid grid-cols-2 gap-1 text-[10px] font-bold mb-2.5">
+                                <div class="px-2 py-1 rounded-lg flex items-center justify-between ${
+                                    (res.s1Grade2 > 14 || res.s2Grade2 > 14) ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600'
+                                }">
+                                    <span>2학년(≤14)</span>
+                                    <span>${Math.max(res.s1Grade2, res.s2Grade2)}h</span>
+                                </div>
+                                <div class="px-2 py-1 rounded-lg flex items-center justify-between ${
+                                    res.s1Stat > 8 ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-600'
+                                }">
+                                    <span>확통(≤8)</span>
+                                    <span>${res.s1Stat}h</span>
+                                </div>
+                                <div class="px-2 py-1 rounded-lg flex items-center justify-between ${
+                                    (strictLiberal ? (res.s2Liberal > 0 && res.s2Liberal >= res.s2Major) : (res.s2Liberal > res.s2Major))
+                                        ? 'bg-rose-100 text-rose-800'
+                                        : 'bg-slate-100 text-slate-600'
+                                }">
+                                    <span>2학 교양/수학</span>
+                                    <span>${res.s2Liberal}/${res.s2Major}h</span>
+                                </div>
+                                <div class="px-2 py-1 rounded-lg flex items-center justify-between ${
+                                    res.hasContinuity === true
+                                        ? 'bg-purple-100 text-purple-800'
+                                        : (res.hasContinuity === false ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-400')
+                                }">
+                                    <span>학년연계</span>
+                                    <span>${res.hasContinuity === true ? res.commonGrades.join(',') + '학년' : (res.hasContinuity === false ? '변경' : '-')}</span>
+                                </div>
+                            </div>
+
+                            <!-- 위반 경고 박스 -->
+                            ${hasViol ? `
+                                <div class="bg-rose-50 border border-rose-200 rounded-xl p-2 mb-2.5 space-y-0.5">
+                                    ${res.violations.map(v => `<div class="text-[10px] font-extrabold text-rose-700 flex items-center gap-1">• ${v}</div>`).join('')}
+                                </div>
+                            ` : ''}
+
+                            <!-- 배정된 블록 영역 (1학기 / 2학기 분리 표시) -->
+                            <div class="space-y-2">
+                                <div class="bg-indigo-50/40 rounded-xl p-2 border border-indigo-100 min-h-[68px]">
+                                    <div class="text-[10px] font-extrabold text-indigo-700 mb-1 flex justify-between">
+                                        <span>1학기 배정 (${res.s1Blocks.length}반)</span>
+                                        <span>${res.s1Total}시간</span>
+                                    </div>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${res.s1Blocks.length > 0
+                                            ? res.s1Blocks.map(b => renderBlockHTML(b, true)).join('')
+                                            : `<span class="text-[10px] text-slate-400 py-2 w-full text-center">여기에 블록 드롭</span>`
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="bg-teal-50/40 rounded-xl p-2 border border-teal-100 min-h-[68px]">
+                                    <div class="text-[10px] font-extrabold text-teal-700 mb-1 flex justify-between">
+                                        <span>2학기 배정 (${res.s2Blocks.length}반)</span>
+                                        <span>${res.s2Total}시간</span>
+                                    </div>
+                                    <div class="flex flex-wrap gap-1">
+                                        ${res.s2Blocks.length > 0
+                                            ? res.s2Blocks.map(b => renderBlockHTML(b, true)).join('')
+                                            : `<span class="text-[10px] text-slate-400 py-2 w-full text-center">여기에 블록 드롭</span>`
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // =========================================================================
+        // 5. 액션 버튼 로직 (추천안 채우기, 초기화, 저장하기)
+        // =========================================================================
+        function applyRecommendedPreset() {
+            const map = getRecommendedAssignmentMap();
+            appState.blocks.forEach(b => {
+                b.teacherId = map[b.id] || null;
+            });
+            renderCalculator();
+            showToast('조건을 100% 충족하는 추천안으로 블록을 배치했습니다.', 'success');
+        }
+
+        function resetAllBlocks() {
+            appState.blocks.forEach(b => {
+                b.teacherId = null;
+            });
+            renderCalculator();
+            showToast('모든 블록을 상단 보관함으로 되돌렸습니다.', 'info');
+        }
+
+        function updateTeacherName(teacherId, newName) {
+            const t = appState.teachers.find(x => x.id === teacherId);
+            if (t && newName.trim()) {
+                t.name = newName.trim();
+                renderCalculator();
+            }
+        }
+
+        function openSaveModal() {
+            const strictLiberal = document.getElementById('strict-liberal-toggle').checked;
+            const summary = evaluateFullPlan(appState.teachers, appState.blocks, strictLiberal);
+
+            const nextNum = appState.savedPlans.length + 1;
+            document.getElementById('save-plan-title').value = `${nextNum}안 - 시수 배정안`;
+            document.getElementById('save-plan-memo').value = '';
+
+            document.getElementById('save-modal-summary').innerHTML = `
+                <div class="flex justify-between">
+                    <span class="text-slate-500">배정 시수:</span>
+                    <span class="font-bold text-slate-800">1학기 ${summary.s1AssignedHours}/95h · 2학기 ${summary.s2AssignedHours}/86h</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">미배정 잔여 반:</span>
+                    <span class="font-bold ${summary.unassignedCount === 0 ? 'text-emerald-600' : 'text-amber-600'}">${summary.unassignedCount}개 반</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-500">제약조건 위반:</span>
+                    <span class="font-bold ${summary.totalViolations === 0 ? 'text-emerald-600' : 'text-rose-600'}">${summary.totalViolations}건</span>
+                </div>
+            `;
+
+            openModal('save-modal');
+        }
+
+        function confirmSavePlan() {
+            const title = document.getElementById('save-plan-title').value.trim() || '이름 없는 배정안';
+            const memo = document.getElementById('save-plan-memo').value.trim();
+            const now = new Date();
+            const timestamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            const newPlan = {
+                id: 'plan_' + Date.now(),
+                title,
+                memo,
+                createdAt: timestamp,
+                teachers: JSON.parse(JSON.stringify(appState.teachers)),
+                blocks: JSON.parse(JSON.stringify(appState.blocks))
+            };
+
+            appState.savedPlans.unshift(newPlan);
+            appState.selectedSavedPlanId = newPlan.id;
+            persistSavedPlans();
+            closeModal('save-modal');
+            showToast(`'${title}'이(가) 저장되었습니다! 상단 두 번째 탭에서 확인하세요.`, 'success');
+        }
+
+        // =========================================================================
+        // 6. 페이지 2: 저장된 시수배정 모아보기 (협의록 매트릭스 뷰) 렌더링
+        // =========================================================================
+        function renderSavedView() {
+            const listEl = document.getElementById('saved-cards-list');
+            const detailEl = document.getElementById('saved-detail-container');
+
+            if (appState.savedPlans.length === 0) {
+                listEl.innerHTML = '';
+                detailEl.innerHTML = `
+                    <div class="py-16 text-center text-slate-400">
+                        <p class="text-sm font-bold">저장된 시수 배정안이 없습니다.</p>
+                        <p class="text-xs mt-1">[1. 시수 블록 배정] 탭에서 배정을 마친 후 '현재 배정안 저장하기'를 눌러보세요.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            if (!appState.savedPlans.some(p => p.id === appState.selectedSavedPlanId)) {
+                appState.selectedSavedPlanId = appState.savedPlans[0].id;
+            }
+
+            // 상단 카드 리스트 렌더링
+            listEl.innerHTML = appState.savedPlans.map(plan => {
+                const isSelected = plan.id === appState.selectedSavedPlanId;
+                const ev = evaluateFullPlan(plan.teachers, plan.blocks, false);
+
+                return `
+                    <div onclick="selectSavedPlan('${plan.id}')"
+                        class="cursor-pointer rounded-2xl p-4 border-2 transition flex flex-col justify-between ${
+                            isSelected
+                                ? 'bg-indigo-50/40 border-indigo-600 shadow-md'
+                                : 'bg-white border-slate-200 hover:border-indigo-300 shadow-xs'
+                        }">
+                        <div>
+                            <div class="flex items-start justify-between gap-2 mb-1.5">
+                                <h3 class="font-extrabold text-sm text-slate-900">${plan.title}</h3>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                    ev.totalViolations === 0 && ev.unassignedCount === 0
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-800'
+                                }">
+                                    ${ev.totalViolations === 0 && ev.unassignedCount === 0 ? '완벽 충족' : `미배정 ${ev.unassignedCount} · 위반 ${ev.totalViolations}`}
+                                </span>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mb-2">${plan.createdAt}</p>
+                            ${plan.memo ? `<p class="text-xs text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-100 mb-2.5">${plan.memo}</p>` : ''}
+
+                            <!-- 교사별 1·2학기 시수 요약 미니 그리드 -->
+                            <div class="grid grid-cols-3 gap-1.5 text-[11px] mb-3">
+                                ${ev.teacherResults.map(tr => `
+                                    <div class="bg-white px-2 py-1 rounded border border-slate-200 flex justify-between">
+                                        <span class="font-bold text-slate-700">${tr.teacher.name}</span>
+                                        <span class="font-extrabold text-indigo-700">${tr.s1Total}/${tr.s2Total}</span>
+                                    </div>
+                                `).join('')}
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                            <button onclick="event.stopPropagation(); loadPlanIntoCalculator('${plan.id}')"
+                                class="text-xs font-bold text-indigo-700 hover:text-indigo-900 flex items-center gap-1">
+                                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> 계산기로 불러오기
+                            </button>
+                            <button onclick="event.stopPropagation(); deleteSavedPlan('${plan.id}')"
+                                class="text-xs font-semibold text-rose-500 hover:text-rose-700 flex items-center gap-1">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> 삭제
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 선택된 배정안의 협의록 양식 표 렌더링
+            const selectedPlan = appState.savedPlans.find(p => p.id === appState.selectedSavedPlanId);
+            detailEl.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-200 no-print">
+                    <div>
+                        <span class="text-xs font-bold text-indigo-600">선택된 배정안 상세 협의록</span>
+                        <h3 class="text-lg font-extrabold text-slate-900">${selectedPlan.title}</h3>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="loadPlanIntoCalculator('${selectedPlan.id}')"
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition flex items-center gap-1.5">
+                            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i> 이 안을 계산기로 불러와 수정
+                        </button>
+                        <button onclick="window.print()"
+                            class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white shadow-xs transition flex items-center gap-1.5">
+                            <i data-lucide="printer" class="w-3.5 h-3.5"></i> 협의록 인쇄하기
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-8 overflow-x-auto">
+                    ${buildOfficialProtocolTableHTML(selectedPlan, 'sem1')}
+                    <div class="page-break"></div>
+                    ${buildOfficialProtocolTableHTML(selectedPlan, 'sem2')}
+                </div>
+            `;
+
+            lucide.createIcons();
+        }
+
+        // 첨부 협의록 이미지 양식 그대로 1학기 / 2학기 매트릭스 테이블 생성
+        function buildOfficialProtocolTableHTML(plan, semKey) {
+            const semLabel = semKey === 'sem1' ? '1학기' : '2학기';
+            const semBlocks = plan.blocks.filter(b => b.sem === semKey && b.teacherId);
+            const grandTotal = semBlocks.reduce((acc, b) => acc + b.hours, 0);
+
+            const subjectOrder = semKey === 'sem1'
+                ? ['공통수학1', '대수', '기하', '확률과 통계', '미적분Ⅱ']
+                : ['공통수학2', '미적분Ⅰ', '인공지능 수학', '수학과제 탐구', '인간과 심리(교양)'];
+
+            let rowsHTML = '';
+            plan.teachers.forEach((teacher, idx) => {
+                const tBlocks = semBlocks.filter(b => b.teacherId === teacher.id);
+                const teacherTotal = tBlocks.reduce((acc, b) => acc + b.hours, 0);
+
+                // 담당 과목별 그룹화
+                const activeSubjects = subjectOrder.filter(sub => tBlocks.some(b => b.subject === sub));
+
+                if (activeSubjects.length === 0) {
+                    rowsHTML += `
+                        <tr>
+                            <td class="text-center font-bold py-2">${idx + 1}</td>
+                            <td class="text-center font-bold py-2">${teacher.name}</td>
+                            <td class="text-center text-slate-400 py-2">-</td>
+                            ${Array(24).fill(0).map((_, i) => `<td class="${(i === 7 || i === 15) ? 'grade-border-right' : ''}"></td>`).join('')}
+                            <td class="text-center bg-yellow-100 font-bold">0</td>
+                            <td class="text-center bg-yellow-300 font-extrabold">0</td>
+                        </tr>
+                    `;
+                } else {
+                    activeSubjects.forEach((sub, sIdx) => {
+                        const subBlocks = tBlocks.filter(b => b.subject === sub);
+                        const subTotal = subBlocks.reduce((acc, b) => acc + b.hours, 0);
+
+                        let cells = '';
+                        for (let g = 1; g <= 3; g++) {
+                            for (let c = 1; c <= 8; c++) {
+                                const match = subBlocks.find(b => b.grade === g && b.classNum === c);
+                                const divider = (c === 8 && g < 3) ? 'grade-border-right' : '';
+                                cells += `<td class="text-center text-xs font-bold py-1.5 ${divider} ${match ? 'bg-indigo-50/70 text-slate-900' : ''}">${match ? match.hours : ''}</td>`;
+                            }
+                        }
+
+                        rowsHTML += `
+                            <tr>
+                                ${sIdx === 0 ? `
+                                    <td rowspan="${activeSubjects.length}" class="text-center font-bold bg-slate-50">${idx + 1}</td>
+                                    <td rowspan="${activeSubjects.length}" class="text-center font-extrabold bg-white">${teacher.name}</td>
+                                ` : ''}
+                                <td class="text-center text-xs font-bold px-2 py-1.5 whitespace-nowrap ${sub.includes('교양') ? 'text-orange-800 bg-orange-50/50' : 'text-slate-800'}">${sub}</td>
+                                ${cells}
+                                <td class="text-center text-xs font-bold bg-yellow-100 px-1.5">${subTotal}</td>
+                                ${sIdx === 0 ? `
+                                    <td rowspan="${activeSubjects.length}" class="text-center text-sm font-extrabold bg-yellow-300 px-2">${teacherTotal}</td>
+                                ` : ''}
+                            </tr>
+                        `;
+                    });
+                }
+            });
+
+            return `
+                <div>
+                    <h4 class="text-center text-base sm:text-lg font-extrabold text-slate-900 mb-3 tracking-wide">
+                        ( 수학 )교과 2027학년도 ${semLabel} 수업시수 배정 협의록
+                    </h4>
+                    <table class="w-full border-collapse official-table text-xs">
+                        <thead>
+                            <tr class="bg-slate-100 font-bold text-slate-800">
+                                <th rowspan="2" class="w-9 py-1.5">연번</th>
+                                <th rowspan="2" class="w-16 py-1.5">교사명</th>
+                                <th rowspan="2" class="w-32 py-1.5">담당과목</th>
+                                <th colspan="8" class="py-1 grade-border-right bg-blue-50/70">1학년</th>
+                                <th colspan="8" class="py-1 grade-border-right bg-emerald-50/70">2학년</th>
+                                <th colspan="8" class="py-1 bg-purple-50/70">3학년</th>
+                                <th rowspan="2" class="w-11 py-1.5 bg-yellow-100">계</th>
+                                <th rowspan="2" class="w-14 py-1.5 bg-yellow-300 leading-tight">주당<br>시간수</th>
+                            </tr>
+                            <tr class="bg-slate-50 text-[11px] font-bold text-slate-700">
+                                ${[1, 2, 3].map(g =>
+                                    [1, 2, 3, 4, 5, 6, 7, 8].map(c =>
+                                        `<th class="w-6 py-1 ${(c === 8 && g < 3) ? 'grade-border-right' : ''}">${c}</th>`
+                                    ).join('')
+                                ).join('')}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHTML}
+                        </tbody>
+                        <tfoot>
+                            <tr class="bg-slate-100 font-extrabold text-sm">
+                                <td colspan="28" class="text-center py-2 tracking-[0.5em]">합 계</td>
+                                <td colspan="2" class="text-center py-2 bg-yellow-300 text-base">${grandTotal}</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            `;
+        }
+
+        function selectSavedPlan(planId) {
+            appState.selectedSavedPlanId = planId;
+            renderSavedView();
+        }
+
+        function loadPlanIntoCalculator(planId) {
+            const plan = appState.savedPlans.find(p => p.id === planId);
+            if (!plan) return;
+            appState.teachers = JSON.parse(JSON.stringify(plan.teachers));
+            appState.blocks = JSON.parse(JSON.stringify(plan.blocks));
+            switchMainTab('calculator');
+            showToast(`'${plan.title}'을(를) 계산기로 불러왔습니다.`, 'info');
+        }
+
+        function deleteSavedPlan(planId) {
+            appState.savedPlans = appState.savedPlans.filter(p => p.id !== planId);
+            persistSavedPlans();
+            renderSavedView();
+            showToast('선택한 배정안을 삭제했습니다.', 'info');
+        }
+
+        // JSON 백업 및 복원
+        function exportSavedJSON() {
+            const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(appState.savedPlans, null, 2));
+            const a = document.createElement('a');
+            a.href = dataStr;
+            a.download = '2027_수학과_시수배정_저장모음.json';
+            a.click();
+            showToast('저장된 배정안 목록을 JSON 파일로 다운로드했습니다.', 'success');
+        }
+
+        function importSavedJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        appState.savedPlans = [...imported, ...appState.savedPlans];
+                        persistSavedPlans();
+                        renderSavedView();
+                        showToast(`${imported.length}개의 배정안을 불러왔습니다.`, 'success');
+                    }
+                } catch (err) {
+                    showToast('올바른 JSON 파일이 아닙니다.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // =========================================================================
+        // 7. 탭 전환, 모달, 토스트 유틸리티
+        // =========================================================================
+        function switchMainTab(tabName) {
+            appState.activeTab = tabName;
+            const calcView = document.getElementById('view-calculator');
+            const savedView = document.getElementById('view-saved');
+            const tabCalcBtn = document.getElementById('nav-tab-calculator');
+            const tabSavedBtn = document.getElementById('nav-tab-saved');
+
+            if (tabName === 'calculator') {
+                calcView.classList.remove('hidden');
+                calcView.classList.add('flex');
+                savedView.classList.add('hidden');
+                savedView.classList.remove('flex');
+
+                tabCalcBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-2 bg-indigo-600 text-white shadow';
+                tabSavedBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-300 hover:text-white';
+                renderCalculator();
+            } else {
+                savedView.classList.remove('hidden');
+                savedView.classList.add('flex');
+                calcView.classList.add('hidden');
+                calcView.classList.remove('flex');
+
+                tabSavedBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-2 bg-indigo-600 text-white shadow';
+                tabCalcBtn.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-2 text-slate-300 hover:text-white';
+                renderSavedView();
+            }
+        }
+
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function showToast(message, type = 'info') {
+            const area = document.getElementById('toast-area');
+            const toast = document.createElement('div');
+            const colorClass = type === 'success'
+                ? 'bg-emerald-800 text-white border-emerald-600'
+                : (type === 'error' ? 'bg-rose-800 text-white border-rose-600' : 'bg-slate-800 text-white border-slate-600');
+
+            toast.className = `px-4 py-2.5 rounded-xl shadow-lg border text-xs font-bold flex items-center gap-2 transition-opacity duration-300 ${colorClass}`;
+            toast.textContent = message;
+            area.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                setTimeout(() => toast.remove(), 300);
+            }, 2800);
+        }
+
+        // 초기 실행
+        window.addEventListener('DOMContentLoaded', () => {
+            initSavedPlans();
+            renderCalculator();
+        });
+    </script>
+</body>
+</html>
